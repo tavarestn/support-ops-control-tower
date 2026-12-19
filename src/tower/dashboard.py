@@ -11,7 +11,8 @@ from pathlib import Path
 import pandas as pd
 
 from .data import Config, generate
-from .ops import capacity_alerts, sla_status, triage
+from .ops import (analyst_messages, apply_routing, capacity_alerts, early_warnings, sla_status,
+                  squad_mismatches, triage)
 
 CSS = """
 body{font-family:Inter,system-ui,sans-serif;margin:0;background:#f6f8f4;color:#1b1b1b}
@@ -30,6 +31,7 @@ footer{font-size:11px;color:#777;padding:10px 28px 30px}
 
 
 def table(df: pd.DataFrame, cls_col: str | None = None) -> str:
+    df = df.astype(object).where(df.notna(), "—")
     head = "".join(f"<th>{html.escape(str(c))}</th>" for c in df.columns)
     rows = []
     for _, r in df.iterrows():
@@ -41,8 +43,11 @@ def table(df: pd.DataFrame, cls_col: str | None = None) -> str:
 def render(cfg: Config | None = None) -> str:
     cfg = cfg or Config()
     tickets, analysts, time_off = generate(cfg)
-    before = sla_status(tickets, cfg.today)
-    after = sla_status(triage(tickets, analysts, time_off, cfg.today), cfg.today)
+    mismatches = squad_mismatches(tickets, cfg.today)
+    warnings = early_warnings(tickets, cfg.today, cfg.sla_business_days)
+    messages = analyst_messages(warnings, mismatches)
+    routed = apply_routing(tickets)
+    after = sla_status(triage(routed, analysts, time_off, cfg.today), cfg.today)
     open_ = after[after.status != "closed"]
     counts = open_.sla.value_counts()
     assigned_now = int((after.get("assigned_by") == "triage").sum()) if "assigned_by" in after else 0
@@ -69,6 +74,16 @@ def render(cfg: Config | None = None) -> str:
 {kpi(counts.get("breached", 0), "past deadline", "red")}{kpi(assigned_now, "assigned by triage just now")}
 {kpi(int((after.status == "unassigned").sum()), "still unassigned (no capacity)", "amber" if (after.status == "unassigned").any() else "")}
 </div>
+<div class="kpis">
+{kpi(len(mismatches), "open tickets in the wrong squad", "amber" if len(mismatches) else "")}
+{kpi(int((warnings.sla_day.between(7, 9)).sum()), "early warnings, D7 to D9 (still time to act)", "amber")}
+{kpi(int((warnings.sla_day == cfg.sla_business_days).sum()), "due today (D10)", "red")}
+{kpi(warnings.owner.nunique(), "analysts and queues notified")}
+{kpi(int((warnings.owner.str.startswith("fila")).sum()), "warnings with no owner yet", "red")}
+</div>
+<h2>Tickets in the wrong squad (routing check on the subject)</h2>{table(mismatches.head(20))}
+<h2>Early warnings before the D10 deadline</h2>{table(warnings.head(25))}
+<h2>Example message sent to one analyst</h2><pre style="background:#fff;padding:12px;border-radius:8px;font-size:13px;white-space:pre-wrap">{html.escape(next(iter(messages.values()), ""))}</pre>
 <h2>Open tickets by squad</h2>{table(by_squad)}
 <h2>Most urgent tickets</h2>{table(urgent, "sla")}
 <h2>Analyst load (open tickets ÷ daily capacity)</h2>{table(load[["analyst", "squad", "open", "daily_capacity", "days_of_work"]])}

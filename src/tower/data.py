@@ -11,6 +11,18 @@ from .calendar_br import add_business_days
 
 SQUADS = ["Cards", "Pix & Accounts", "Loans", "Collections"]
 
+# Generic complaint subjects per squad (synthetic, written for this project).
+SUBJECTS = {
+    "Cards": ["Compra não reconhecida no cartão", "Fatura do cartão com lançamento duplicado",
+              "Cartão bloqueado sem aviso", "Anuidade do cartão cobrada indevidamente"],
+    "Pix & Accounts": ["Pix enviado para a chave errada", "Pix agendado não foi realizado",
+                       "Conta encerrada sem aviso", "Saldo bloqueado na conta"],
+    "Loans": ["Juros do empréstimo acima do contratado", "Empréstimo não reconhecido",
+              "Parcela do consignado descontada duas vezes", "Portabilidade de crédito negada"],
+    "Collections": ["Cobrança de dívida já paga", "Nome negativado indevidamente",
+                    "Ligações de cobrança excessivas", "Acordo de renegociação não cumprido"],
+}
+
 
 @dataclass
 class Config:
@@ -19,6 +31,7 @@ class Config:
     n_analysts: int = 16
     sla_business_days: int = 10
     seed: int = 3
+    misroute_rate: float = 0.09   # share of tickets that land in the wrong squad
 
 
 def generate(cfg: Config | None = None):
@@ -36,6 +49,10 @@ def generate(cfg: Config | None = None):
         "received": received,
         "priority": rng.choice(["Normal", "High"], size=cfg.n_tickets, p=[0.8, 0.2]),
     })
+    tickets["subject"] = [SUBJECTS[q][int(rng.integers(0, 4))] for q in tickets.squad]
+    wrong = rng.random(cfg.n_tickets) < cfg.misroute_rate
+    tickets["squad"] = [rng.choice([x for x in SQUADS if x != q]) if w else q
+                        for q, w in zip(tickets.squad, wrong)]
     tickets["deadline"] = [add_business_days(r, cfg.sla_business_days) for r in tickets.received]
     status = rng.choice(["closed", "in_progress", "unassigned"], size=cfg.n_tickets, p=[0.62, 0.23, 0.15])
     tickets["status"] = status
