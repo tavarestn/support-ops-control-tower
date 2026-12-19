@@ -1,6 +1,6 @@
 # Support Ops Control Tower
 
-![tests](https://github.com/tavarestn/support-ops-control-tower/actions/workflows/ci.yml/badge.svg)
+![tests](https://github.com/tavarestn/support-ops-control-tower-/actions/workflows/ci.yml/badge.svg)
 ![python](https://img.shields.io/badge/python-3.12-blue)
 ![output](https://img.shields.io/badge/output-single--file%20HTML-163300)
 
@@ -28,7 +28,7 @@ with synthetic data.
 ## Run it
 
 ```bash
-git clone https://github.com/tavarestn/support-ops-control-tower.git
+git clone https://github.com/tavarestn/support-ops-control-tower-.git
 cd support-ops-control-tower
 pip install -r requirements.txt
 PYTHONPATH=src python -m tower.dashboard --out docs/index.html
